@@ -69,6 +69,11 @@ body{background:var(--bg);color:var(--text);font:16px/1.45 "PT Sans",Arial,sans-
 .row .note{font-size:13px;color:var(--muted)}
 .row .chev{color:var(--muted)}
 .sep{height:1px;background:var(--line);margin:0 16px}
+.apirow{padding:12px 16px;display:flex;gap:8px;align-items:center}
+.apirow input{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text);font:inherit;font-size:14px;padding:9px 12px;outline:none}
+.apirow input:focus{border-color:var(--accent)}
+.apirow button{background:var(--accent);color:#0e1621;border:none;border-radius:10px;font:inherit;font-size:13px;font-weight:600;padding:9px 16px;cursor:pointer}
+.apirow button:active{opacity:.8}
 .switch{position:relative;width:42px;height:24px;flex:none}
 .switch input{opacity:0;width:100%;height:100%;position:absolute;cursor:pointer;margin:0}
 .knob{position:absolute;inset:0;background:#3a4a57;border-radius:12px;transition:background .2s}
@@ -144,6 +149,9 @@ body{background:var(--bg);color:var(--text);font:16px/1.45 "PT Sans",Arial,sans-
 
       <div class="sect">О ПРИЛОЖЕНИИ</div>
       <div class="row"><div class="grow"><b>GuardX Mini App</b><div class="note">Версия 1.0 · удалённые сообщения сохраняются</div></div></div>
+      <div class="sep"></div>
+      <div class="row" style="cursor:default"><div class="grow"><b>Адрес API</b><div class="note">адрес бота, например https://guardx.fadehost.app</div></div></div>
+      <div class="apirow"><input id="api-url" placeholder="https://guardx.fadehost.app" autocomplete="off" spellcheck="false"><button id="api-save">ОК</button></div>
     </div>
   </section>
 
@@ -197,14 +205,33 @@ const DEMO = {
 
 let data = null, live = false, openId = null;
 
+/* адрес API: ?api= в ссылке > start_param из Telegram > сохранённый в настройках */
+function apiBase(){
+  let u = "";
+  try{ u = new URLSearchParams(location.search).get("api") || ""; }catch(e){}
+  if(!u && window.Telegram && Telegram.WebApp && Telegram.WebApp.initDataUnsafe && Telegram.WebApp.initDataUnsafe.start_param){
+    u = String(Telegram.WebApp.initDataUnsafe.start_param);
+  }
+  if(!u){ try{ u = localStorage.getItem("gx_api") || ""; }catch(e){} }
+  return String(u).trim().replace(/\/+$/,"");
+}
+function tgInit(){
+  try{ if(window.Telegram && Telegram.WebApp) return Telegram.WebApp.initData || ""; }catch(e){}
+  return "";
+}
+
 async function loadState(){
-  if(location.protocol.indexOf("http") === 0){
+  data = null; live = false;
+  const base = apiBase();
+  if(base && location.protocol.indexOf("http") === 0){
     try{
-      const r = await fetch("/api/state", {headers:{"Accept":"application/json"}});
+      const r = await fetch(base + "/api/state", {headers:{"Accept":"application/json","X-Init-Data":tgInit()}});
       if(r.ok){ data = await r.json(); live = true; }
     }catch(e){ /* сервер недоступен — остаёмся в демо */ }
   }
   if(!data) data = DEMO;
+  const inp = document.getElementById("api-url");
+  if(inp && !inp.value) inp.value = base;
   renderAll();
 }
 
@@ -305,7 +332,7 @@ function renderToggles(){
 function onToggle(e){
   const key = e.target.dataset.key, val = e.target.checked;
   if(live){
-    fetch("/api/toggle", {method:"POST", headers:{"Content-Type":"application/json"},
+    fetch(apiBase() + "/api/toggle", {method:"POST", headers:{"Content-Type":"application/json","X-Init-Data":tgInit()},
       body: JSON.stringify({key:key, value:val})}).catch(()=>{});
   }else{
     try{ const s = JSON.parse(localStorage.getItem("gx_settings")||"{}"); s[key]=val;
@@ -314,6 +341,16 @@ function onToggle(e){
 }
 document.getElementById("row-profile").addEventListener("click", ()=>{
   alert("Профиль настраивается командами бота в чате с ним: .профиль");
+});
+
+/* сохранение адреса API из настроек */
+document.getElementById("api-save").addEventListener("click", ()=>{
+  let u = (document.getElementById("api-url").value || "").trim().replace(/\/+$/,"");
+  try{ if(u) localStorage.setItem("gx_api", u); else localStorage.removeItem("gx_api"); }catch(e){}
+  loadState();
+});
+document.getElementById("api-url").addEventListener("keydown", e=>{
+  if(e.key === "Enter") document.getElementById("api-save").click();
 });
 
 /* старт */
